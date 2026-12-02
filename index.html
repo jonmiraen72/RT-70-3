@@ -49,67 +49,102 @@ audio.addEventListener("ended", () => {
 async function loadFolders() {
   document.getElementById("playerBox").style.display = "none";
   document.getElementById("title").innerText = `${REPO} Unit 선택`;
-  
+  const container = document.getElementById("content");
+
   try {
     const res = await fetch(API_BASE);
     const items = await res.json();
     const folders = items.filter(item => item.type === "dir");
-    
+
     // 폴더 이름에서 첫 번째로 나오는 숫자만 정확하게 추출하여 오름차순 정렬합니다.
     folders.sort((a, b) => {
       const matchA = a.name.match(/(\d+)/);
       const matchB = b.name.match(/(\d+)/);
-      const numA = matchA ? parseInt(matchA[1]) : 0;
-      const numB = matchB ? parseInt(matchB[1]) : 0;
-      
+      const numA = matchA ? parseInt(matchA[1], 10) : 0;
+      const numB = matchB ? parseInt(matchB[1], 10) : 0;
+
       if (numA !== numB) return numA - numB;
       return a.name.localeCompare(b.name);
     });
-    
-    let html = "";
+
+    container.innerHTML = "";
+    if (!folders.length) {
+      container.innerHTML = "폴더가 없습니다.";
+      return;
+    }
+
     folders.forEach(f => {
-      const safePath = encodeURIComponent(f.path);
-      const safeName = f.name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-      html += `<button class="folder-btn" onclick="loadTracks('${safePath}', '${safeName}')">📁 ${f.name}</button>`;
+      const btn = document.createElement("button");
+      btn.className = "folder-btn";
+      btn.textContent = `📁 ${f.name}`;
+      btn.addEventListener("click", () => {
+        loadTracks(f.path, f.name);
+      });
+      container.appendChild(btn);
     });
-    document.getElementById("content").innerHTML = html || "폴더가 없습니다.";
   } catch (err) {
-    document.getElementById("content").innerHTML = "데이터를 불러오는 중 오류가 발생했습니다.";
+    container.innerHTML = "데이터를 불러오는 중 오류가 발생했습니다.";
   }
 }
 
-async function loadTracks(encodedPath, folderName) {
+async function loadTracks(folderPath, folderName) {
   document.getElementById("title").innerText = folderName;
-  document.getElementById("content").innerHTML = "음원 불러오는 중...";
-  
+  const container = document.getElementById("content");
+  container.innerHTML = "음원 불러오는 중...";
+
   try {
+    const encodedPath = folderPath
+      .split("/")
+      .map(part => encodeURIComponent(part))
+      .join("/");
     const res = await fetch(`${API_BASE}/${encodedPath}`);
     const items = await res.json();
     currentTracks = items.filter(item => item.name.toLowerCase().endsWith(".mp3"));
-    
+
     // 트랙 파일들도 첫 번째 숫자를 기준으로 올바르게 정렬합니다.
     currentTracks.sort((a, b) => {
       const matchA = a.name.match(/(\d+)/);
       const matchB = b.name.match(/(\d+)/);
-      const numA = matchA ? parseInt(matchA[1]) : 0;
-      const numB = matchB ? parseInt(matchB[1]) : 0;
-      
+      const numA = matchA ? parseInt(matchA[1], 10) : 0;
+      const numB = matchB ? parseInt(matchB[1], 10) : 0;
+
       if (numA !== numB) return numA - numB;
       return a.name.localeCompare(b.name);
     });
 
     currentIndex = -1;
+    container.innerHTML = "";
 
-    let html = `<button class="back-btn" onclick="loadFolders()">← Unit 목록으로</button><div class="track-list">`;
+    const backBtn = document.createElement("button");
+    backBtn.className = "back-btn";
+    backBtn.textContent = "← Unit 목록으로";
+    backBtn.addEventListener("click", loadFolders);
+    container.appendChild(backBtn);
+
+    const listDiv = document.createElement("div");
+    listDiv.className = "track-list";
+
     currentTracks.forEach((t, idx) => {
-      const safeTrackName = t.name.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
-      html += `<div class="track-item" id="track-${idx}" onclick="playTrack(${idx})"><span>🎵 ${safeTrackName}</span><span>▶</span></div>`;
+      const itemDiv = document.createElement("div");
+      itemDiv.className = "track-item";
+      itemDiv.id = `track-${idx}`;
+      itemDiv.addEventListener("click", () => playTrack(idx));
+
+      const nameSpan = document.createElement("span");
+      nameSpan.textContent = `🎵 ${t.name}`;
+
+      const iconSpan = document.createElement("span");
+      iconSpan.textContent = "▶";
+
+      itemDiv.appendChild(nameSpan);
+      itemDiv.appendChild(iconSpan);
+      listDiv.appendChild(itemDiv);
     });
-    html += `</div>`;
-    document.getElementById("content").innerHTML = html;
+
+    container.appendChild(listDiv);
     document.getElementById("playerBox").style.display = "block";
   } catch (err) {
-    document.getElementById("content").innerHTML = "음원 목록을 불러오는 중 오류가 발생했습니다.";
+    container.innerHTML = "음원 목록을 불러오는 중 오류가 발생했습니다.";
   }
 }
 
@@ -118,7 +153,7 @@ function playTrack(idx) {
   document.querySelectorAll(".track-item").forEach(el => el.classList.remove("active"));
   const activeEl = document.getElementById(`track-${idx}`);
   if (activeEl) activeEl.classList.add("active");
-  
+
   const track = currentTracks[idx];
   document.getElementById("nowPlaying").innerText = `재생 중: ${track.name}`;
   audio.src = track.download_url;
